@@ -122,7 +122,13 @@ impl FileManager {
             Err(FischlError::Io { error, .. }) if error.kind() == ErrorKind::NotFound => true,
             Err(error) => return Err(error),
         };
-        io!(self, rename(&source, &target))?;
+        match io!(self, rename(&source, &target)) {
+            Err(FischlError::Io { error, .. }) if !dir && error.kind() == ErrorKind::CrossesDevices => {
+                io!(self, copy(&source, &target))?;
+                io!(self, remove_file(&source))?;
+            }
+            result => result?,
+        }
         Ok(created)
     }
 
