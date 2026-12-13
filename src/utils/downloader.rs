@@ -215,7 +215,7 @@ impl AsyncDownloader {
         let builder = if h1_only {
             Client::builder().pool_max_idle_per_host(2).http1_only().read_timeout(Duration::from_secs(60))
         } else {
-            Client::builder().pool_max_idle_per_host(4).http2_adaptive_window(true).http2_keep_alive_interval(Duration::from_secs(30)).http2_keep_alive_timeout(Duration::from_secs(20)).read_timeout(Duration::from_secs(30))
+            Client::builder().pool_max_idle_per_host(4).http2_keep_alive_interval(Duration::from_secs(30)).http2_keep_alive_timeout(Duration::from_secs(20)).read_timeout(Duration::from_secs(30))
         };
         builder.user_agent(DEFAULT_USER_AGENT).default_headers(headers).tls_backend_native().build().unwrap_or_default()
     }
