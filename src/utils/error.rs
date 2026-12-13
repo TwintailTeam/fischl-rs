@@ -32,7 +32,14 @@ impl fmt::Display for FischlError {
     }
 }
 
-impl std::error::Error for FischlError {}
+impl std::error::Error for FischlError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            FischlError::Other(error) => error.source(),
+            _ => None,
+        }
+    }
+}
 
 impl From<&str> for FischlError {
     fn from(message: &str) -> Self { FischlError::Other(message.into()) }
