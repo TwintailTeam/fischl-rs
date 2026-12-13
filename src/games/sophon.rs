@@ -362,7 +362,7 @@ impl GameModule for Sophon {
         ctx.move_staging().await?;
         let failed = !ctx.failures.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).is_empty();
         let deletes: Vec<String> = deletes.into_iter().flat_map(|deletes| deletes.files).filter(|_| !failed).filter_map(|file| safe_relative_path(&file.name).ok()).collect();
-        let manager = FileManager::new(&ctx.options.game_path, &deletes, false, true, true)?;
+        let manager = FileManager::new(&ctx.options.game_path, &deletes, false, false, true)?;
         for name in &deletes {
             match manager.remove(name).await {
                 Err(error @ (FischlError::NotPermitted(_) | FischlError::Link(_))) => ctx.fail(name, name, error),
