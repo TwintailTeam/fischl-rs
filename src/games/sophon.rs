@@ -53,17 +53,25 @@ async fn release(ctx: &JobContext, file: &ManifestFile, uses: &Mutex<HashMap<Str
     }
 }
 
+fn select(manifest: SophonManifest, only: Option<&HashSet<String>>) -> Result<(HashSet<String>, Vec<ManifestFile>)> {
+    let mut files: Vec<ManifestFile> = manifest.files.into_iter().filter(|file| file.r#type != 64).collect();
+    for file in &mut files {
+        file.name = safe_relative_path(&file.name)?;
+    }
+    let keep = files.iter().map(|file| file.name.clone()).collect();
+    if let Some(only) = only {
+        files.retain(|file| only.contains(&file.name));
+    }
+    Ok((keep, files))
+}
+
 impl Sophon {
     async fn assemble_all(&self, ctx: &JobContext, root: &Path) -> Result<HashSet<String>> {
         ctx.prepare_dirs().await?;
         let manifest: SophonManifest = decode(ctx, &self.manifest_url).await?;
-        let mut files: Vec<ManifestFile> = manifest.files.into_iter().filter(|file| file.r#type != 64).collect();
-        for file in &mut files {
-            file.name = safe_relative_path(&file.name)?;
-        }
+        let (keep, files) = select(manifest, ctx.options.only_files.as_ref())?;
         let download_total = files.iter().flat_map(|file| &file.chunks).map(|chunk| chunk.chunk_size).sum();
         ctx.progress.set_totals(download_total, files.iter().map(|file| file.size).sum());
-        let keep = files.iter().map(|file| file.name.clone()).collect();
         let mut uses: HashMap<String, usize> = HashMap::new();
         for chunk in files.iter().flat_map(|file| &file.chunks) {
             *uses.entry(chunk.chunk_name.clone()).or_default() += 1;
