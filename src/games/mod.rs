@@ -63,6 +63,7 @@ pub struct GameDownloadOptions {
     pub cancel_token: Arc<AtomicBool>,
     pub verified_files: Option<Arc<Mutex<HashSet<String>>>>,
     pub keep_files: Option<Arc<Mutex<HashSet<String>>>>,
+    pub only_files: Option<HashSet<String>>,
     pub progress_interval: Duration,
     pub patch_threads: usize,
     pub headers: HeaderMap,
@@ -70,7 +71,20 @@ pub struct GameDownloadOptions {
 
 impl Default for GameDownloadOptions {
     fn default() -> Self {
-        Self { game_path: PathBuf::new(), parallelism: None, verify_mode: VerifyMode::Full, preloaded: false, retries: 3, cancel_token: Arc::default(), verified_files: None, keep_files: None, progress_interval: Duration::from_millis(500), patch_threads: 1, headers: HeaderMap::new() }
+        Self {
+            game_path: PathBuf::new(),
+            parallelism: None,
+            verify_mode: VerifyMode::Full,
+            preloaded: false,
+            retries: 3,
+            cancel_token: Arc::default(),
+            verified_files: None,
+            keep_files: None,
+            only_files: None,
+            progress_interval: Duration::from_millis(500),
+            patch_threads: 1,
+            headers: HeaderMap::new(),
+        }
     }
 }
 
