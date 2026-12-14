@@ -241,7 +241,7 @@ struct ProcessEntry32W {
 }
 
 pub fn get_disk_space(path: impl AsRef<Path>) -> (u64, u64) {
-    let Some(dir) = path.as_ref().ancestors().find(|dir| dir.exists()) else { return (0, 0) };
+    let Some(dir) = path.as_ref().ancestors().find(|dir| dir.is_dir()) else { return (0, 0) };
     #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
     {
         use std::os::unix::ffi::OsStrExt;
