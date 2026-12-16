@@ -1,7 +1,5 @@
 # fischl-rs
 
-Library to handle game downloads and compatibility setups plus various helper utilities
-
 <!-- TOC -->
 * [fischl-rs](#fischl-rs)
     * [Installing](#installing)
