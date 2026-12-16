@@ -1,4 +1,4 @@
-use crate::utils::{error_chain, get_disk_space, prettify_bytes, url_file_name};
+use crate::utils::{get_disk_space, prettify_bytes, url_file_name};
 use reqwest::header::{CONTENT_LENGTH, CONTENT_RANGE, HeaderMap, RANGE, USER_AGENT};
 use reqwest::{Client, RequestBuilder, Response, StatusCode};
 use serde::{Deserialize, Serialize};
@@ -237,7 +237,7 @@ impl fmt::Display for DownloadingError {
 impl std::error::Error for DownloadingError {}
 
 impl From<reqwest::Error> for DownloadingError {
-    fn from(error: reqwest::Error) -> Self { DownloadingError::Reqwest(error_chain(&error)) }
+    fn from(error: reqwest::Error) -> Self { DownloadingError::Reqwest(crate::utils::error::error_chain(&error)) }
 }
 
 #[derive(Debug)]

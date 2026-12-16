@@ -47,7 +47,7 @@ pub async fn get_github_release(repository: &str) -> Result<GithubRelease> {
     Ok(serde_json::from_slice(&fetch_bytes(&client, &format!("https://api.github.com/repos/{repository}/releases/latest"), None).await?)?)
 }
 
-pub fn decrypt_game_files(data: &[u8]) -> Result<String> {
+pub(crate) fn decrypt_game_files(data: &[u8]) -> Result<String> {
     let plain = cbc_decrypt_pkcs7(data, &[0xC0, 0xF3, 0x0E, 0x1C, 0xE7, 0x63, 0xBB, 0xC2, 0x1C, 0xC3, 0x55, 0xA3, 0x43, 0x03, 0xAC, 0x50, 0x39, 0x94, 0x44, 0xBF, 0xF6, 0x8C, 0x4A, 0x22, 0xAF, 0x39, 0x8C, 0x0A, 0x16, 0x6E, 0xE1, 0x43], [0x33, 0x46, 0x78, 0x61, 0x19, 0x27, 0x50, 0x64, 0x95, 0x01, 0x93, 0x72, 0x64, 0x60, 0x84, 0x00]).map_err(|error| format!("game_files: {error}"))?;
     String::from_utf8(plain).map_err(|error| format!("game_files is not utf-8: {error}").into())
 }
@@ -93,16 +93,6 @@ pub async fn check_network_status(endpoint: String) -> std::result::Result<reqwe
 }
 
 pub fn parse_url(url: String) -> std::result::Result<reqwest::Url, String> { reqwest::Url::parse(&url).map_err(|_| "Unable to parse url!".to_string()) }
-
-pub(crate) fn error_chain(error: &dyn std::error::Error) -> String {
-    let mut text = error.to_string();
-    for cause in std::iter::successors(error.source(), |cause| cause.source()).map(ToString::to_string) {
-        if !text.contains(&cause) {
-            text = format!("{text}: {cause}");
-        }
-    }
-    text
-}
 
 pub(crate) const OPERATION_DIRS: [&str; 3] = [".downloading/", ".patching/", ".repairing/"];
 
