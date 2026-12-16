@@ -81,15 +81,7 @@ async fn stage(ctx: &JobContext, base: &str, chunks: HashMap<String, Chunk>, dow
             async move {
                 let (dest, checksum) = (ctx.chunks().join(&name), Checksum::Md5(chunk.compressed_md5().try_into().unwrap_or_default()));
                 let error = if download {
-                    let spec = FetchSpec {
-                        url: join_url(&base, &format!("chunksv2/{}/{name}", &name[..2])),
-                        dest,
-                        key: name.clone(),
-                        size: Some(u64::from(chunk.compressed_size())),
-                        checksum: Some(checksum),
-                        install_credit: if ctx.operation == Operation::Preload { u64::from(chunk.compressed_size()) } else { 0 },
-                        ranges: Vec::new(),
-                    };
+                    let spec = FetchSpec { url: join_url(&base, &format!("chunksv2/{}/{name}", &name[..2])), dest, key: name.clone(), size: Some(u64::from(chunk.compressed_size())), checksum: Some(checksum), install_credit: if ctx.operation == Operation::Preload { u64::from(chunk.compressed_size()) } else { 0 }, ranges: Vec::new() };
                     ctx.fetch(spec, false).await.err().map(|error| error.to_string())
                 } else {
                     let _verifying = ctx.progress.enter(Phase::Verifying);
@@ -297,15 +289,6 @@ impl Nikke {
 }
 
 impl GameModule for Nikke {
-    const PARALLELISM: ParallelismOptions = ParallelismOptions { files: Parallelism::Fixed(5), chunks: Parallelism::Fixed(24), install: Parallelism::Fixed(5) };
-
-    fn cancel_policy(operation: Operation) -> CancelPolicy {
-        match operation {
-            Operation::Download | Operation::Repair => CancelPolicy::Immediate,
-            Operation::Patch | Operation::Preload => CancelPolicy::Graceful,
-        }
-    }
-
     async fn download(&self, ctx: &JobContext) -> Result<()> {
         ctx.prepare_dirs().await?;
         let (files, _) = self.manifest(ctx).await?;
@@ -355,5 +338,14 @@ impl GameModule for Nikke {
             }
         }
         Ok(())
+    }
+
+    const PARALLELISM: ParallelismOptions = ParallelismOptions { files: Parallelism::Fixed(5), chunks: Parallelism::Fixed(24), install: Parallelism::Fixed(5) };
+
+    fn cancel_policy(operation: Operation) -> CancelPolicy {
+        match operation {
+            Operation::Download | Operation::Repair => CancelPolicy::Immediate,
+            Operation::Patch | Operation::Preload => CancelPolicy::Graceful,
+        }
     }
 }

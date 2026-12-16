@@ -146,15 +146,7 @@ impl Kuro {
                 if ranges.last().is_some_and(|&(_, end, _)| end + 1 != resource.size) {
                     return Err(format!("kuro chunk list of {} does not cover its size", resource.dest).into());
                 }
-                Ok(FetchSpec {
-                    url: join_url(base, &encode_path(&resource.dest)),
-                    dest: dir.join(&resource.dest),
-                    key: resource.dest.clone(),
-                    size: Some(resource.size),
-                    checksum: Some(Checksum::parse(&resource.md5)?),
-                    install_credit: if container && ctx.operation == Operation::Patch { 0 } else { resource.size },
-                    ranges,
-                })
+                Ok(FetchSpec { url: join_url(base, &encode_path(&resource.dest)), dest: dir.join(&resource.dest), key: resource.dest.clone(), size: Some(resource.size), checksum: Some(Checksum::parse(&resource.md5)?), install_credit: if container && ctx.operation == Operation::Patch { 0 } else { resource.size }, ranges })
             })
             .collect()
     }

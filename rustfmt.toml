@@ -1,4 +1,4 @@
-max_width = 300
+max_width = 600
 use_small_heuristics = "Max"
 fn_single_line = true
 where_single_line = true

@@ -213,11 +213,7 @@ impl Vdf {
     pub fn compat_tools(&self) -> Vec<CompatTool> {
         let Some(Value::Map(list)) = self.get("compatibilitytools/compat_tools") else { return Vec::new() };
         let text = |map: &Vdf, key| if let Some(Value::String(text)) = map.get(key) { text.clone() } else { String::new() };
-        list.0
-            .iter()
-            .filter_map(|(name, value)| if let Value::Map(map) = value { Some((name, map)) } else { None })
-            .map(|(name, map)| CompatTool { name: name.clone(), install_path: text(map, "install_path"), display_name: text(map, "display_name"), from_oslist: text(map, "from_oslist"), to_oslist: text(map, "to_oslist"), source: map.clone() })
-            .collect()
+        list.0.iter().filter_map(|(name, value)| if let Value::Map(map) = value { Some((name, map)) } else { None }).map(|(name, map)| CompatTool { name: name.clone(), install_path: text(map, "install_path"), display_name: text(map, "display_name"), from_oslist: text(map, "from_oslist"), to_oslist: text(map, "to_oslist"), source: map.clone() }).collect()
     }
 
     pub fn set_compat_tools(&mut self, tools: &[CompatTool]) {
@@ -246,19 +242,8 @@ impl Vdf {
         let text = |key, value: &String| (key, value.clone(), value.is_empty());
         let number = |key, value: u32| (key, value.to_string(), value == 0);
         let flag = |key, value: bool| (key, u32::from(value).to_string(), !value);
-        let fields = [
-            number("version", m.version),
-            text("commandline", &m.commandline),
-            text("commandline_waitforexitandrun", &m.commandline_waitforexitandrun),
-            text("commandline_getnativepath", &m.commandline_getnativepath),
-            text("commandline_getcompatpath", &m.commandline_getcompatpath),
-            number("require_tool_appid", m.require_tool_appid),
-            flag("use_sessions", m.use_sessions),
-            flag("use_tool_subprocess_reaper", m.use_tool_subprocess_reaper),
-            text("compatmanager_layer_name", &m.compatmanager_layer_name),
-            number("filter_exclusive_priority", m.filter_exclusive_priority),
-            flag("unlisted", m.unlisted),
-        ];
+        let fields =
+            [number("version", m.version), text("commandline", &m.commandline), text("commandline_waitforexitandrun", &m.commandline_waitforexitandrun), text("commandline_getnativepath", &m.commandline_getnativepath), text("commandline_getcompatpath", &m.commandline_getcompatpath), number("require_tool_appid", m.require_tool_appid), flag("use_sessions", m.use_sessions), flag("use_tool_subprocess_reaper", m.use_tool_subprocess_reaper), text("compatmanager_layer_name", &m.compatmanager_layer_name), number("filter_exclusive_priority", m.filter_exclusive_priority), flag("unlisted", m.unlisted)];
         let mut map = m.source.clone();
         for (key, value, default) in fields {
             if !default || map.get(key).is_some() {
@@ -281,17 +266,7 @@ impl Vdf {
     pub fn set_app_build(&mut self, app: &AppBuild) {
         let text = |key, value: &String| (key, value.clone(), value.is_empty());
         let flag = |key, value: bool| (key, u32::from(value).to_string(), !value);
-        let fields = [
-            ("appid", app.app_id.to_string(), app.app_id == 0),
-            text("desc", &app.desc),
-            text("contentroot", &app.content_root),
-            text("buildoutput", &app.build_output),
-            text("setlive", &app.set_live),
-            text("local", &app.local),
-            flag("preview", app.preview),
-            flag("verbose", app.verbose),
-            flag("nobaseline", app.no_baseline),
-        ];
+        let fields = [("appid", app.app_id.to_string(), app.app_id == 0), text("desc", &app.desc), text("contentroot", &app.content_root), text("buildoutput", &app.build_output), text("setlive", &app.set_live), text("local", &app.local), flag("preview", app.preview), flag("verbose", app.verbose), flag("nobaseline", app.no_baseline)];
         let mut map = app.source.clone();
         for (key, value, default) in fields {
             if !default || map.get(key).is_some() {
@@ -299,8 +274,7 @@ impl Vdf {
             }
         }
         let mut typed = app.depots.iter().map(|depot| (depot.depot_id.to_string(), Value::String(depot.file.clone())));
-        let mut depots: Vec<(String, Value)> =
-            if let Some(Value::Map(depots)) = map.get("depots") { depots.0.iter().filter_map(|(id, file)| if id.trim().parse::<u32>().is_ok() && matches!(file, Value::String(_)) { typed.next() } else { Some((id.clone(), file.clone())) }).collect() } else { Vec::new() };
+        let mut depots: Vec<(String, Value)> = if let Some(Value::Map(depots)) = map.get("depots") { depots.0.iter().filter_map(|(id, file)| if id.trim().parse::<u32>().is_ok() && matches!(file, Value::String(_)) { typed.next() } else { Some((id.clone(), file.clone())) }).collect() } else { Vec::new() };
         depots.extend(typed);
         if !depots.is_empty() || map.get("depots").is_some() {
             map.set("depots", Value::Map(Vdf(depots)));

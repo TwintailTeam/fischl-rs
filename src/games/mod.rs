@@ -70,22 +70,7 @@ pub struct GameDownloadOptions {
 }
 
 impl Default for GameDownloadOptions {
-    fn default() -> Self {
-        Self {
-            game_path: PathBuf::new(),
-            parallelism: None,
-            verify_mode: VerifyMode::Full,
-            preloaded: false,
-            retries: 3,
-            cancel_token: Arc::default(),
-            verified_files: None,
-            keep_files: None,
-            only_files: None,
-            progress_interval: Duration::from_millis(500),
-            patch_threads: 1,
-            headers: HeaderMap::new(),
-        }
-    }
+    fn default() -> Self { Self { game_path: PathBuf::new(), parallelism: None, verify_mode: VerifyMode::Full, preloaded: false, retries: 3, cancel_token: Arc::default(), verified_files: None, keep_files: None, only_files: None, progress_interval: Duration::from_millis(500), patch_threads: 1, headers: HeaderMap::new() } }
 }
 
 pub struct GameDownloader {
@@ -113,17 +98,7 @@ impl GameDownloader {
         if self.options.cancel_token.load(Ordering::SeqCst) {
             return Err(FischlError::Cancelled);
         }
-        let ctx = JobContext {
-            options: Arc::new(self.options.clone()),
-            operation,
-            client: Arc::new(AsyncDownloader::setup_client(G::HTTP1_ONLY, self.options.headers.clone()).await),
-            progress: Arc::new(ProgressTracker { callback: self.callback.clone(), ..Default::default() }),
-            parallelism: self.options.parallelism.unwrap_or(G::PARALLELISM),
-            cancel_policy: G::cancel_policy(operation),
-            locks: Arc::default(),
-            verified: self.options.verified_files.clone().unwrap_or_default(),
-            failures: Arc::default(),
-        };
+        let ctx = JobContext { options: Arc::new(self.options.clone()), operation, client: Arc::new(AsyncDownloader::setup_client(G::HTTP1_ONLY, self.options.headers.clone()).await), progress: Arc::new(ProgressTracker { callback: self.callback.clone(), ..Default::default() }), parallelism: self.options.parallelism.unwrap_or(G::PARALLELISM), cancel_policy: G::cancel_policy(operation), locks: Arc::default(), verified: self.options.verified_files.clone().unwrap_or_default(), failures: Arc::default() };
 
         let (tracker, interval) = (ctx.progress.clone(), self.options.progress_interval.max(Duration::from_millis(1)));
         let monitor = tokio::spawn(async move {

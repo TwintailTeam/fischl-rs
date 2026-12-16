@@ -229,15 +229,6 @@ impl Sophon {
 }
 
 impl GameModule for Sophon {
-    const PARALLELISM: ParallelismOptions = ParallelismOptions { files: Parallelism::Fixed(5), chunks: Parallelism::Fixed(24), install: Parallelism::Fixed(5) };
-
-    fn cancel_policy(operation: Operation) -> CancelPolicy {
-        match operation {
-            Operation::Download | Operation::Repair => CancelPolicy::Immediate,
-            Operation::Patch | Operation::Preload => CancelPolicy::Graceful,
-        }
-    }
-
     async fn download(&self, ctx: &JobContext) -> Result<()> {
         self.assemble_all(ctx, &ctx.staging()).await?;
         ctx.move_staging().await?;
@@ -401,5 +392,14 @@ impl GameModule for Sophon {
             }
         }
         Ok(())
+    }
+
+    const PARALLELISM: ParallelismOptions = ParallelismOptions { files: Parallelism::Fixed(5), chunks: Parallelism::Fixed(24), install: Parallelism::Fixed(5) };
+
+    fn cancel_policy(operation: Operation) -> CancelPolicy {
+        match operation {
+            Operation::Download | Operation::Repair => CancelPolicy::Immediate,
+            Operation::Patch | Operation::Preload => CancelPolicy::Graceful,
+        }
     }
 }

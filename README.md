@@ -1,12 +1,19 @@
 # fischl-rs
 
-Library to handle downloads and compatibility setups plus various helper utilities
+Library to handle game downloads and compatibility setups plus various helper utilities
+
+<!-- TOC -->
+* [fischl-rs](#fischl-rs)
+    * [Installing](#installing)
+    * [Usage](#usage)
+    * [Contributing](#contributing)
+<!-- TOC -->
 
 ## Installing
 
 ```toml
 [dependencies]
-fischl = { git = "https://github.com/TwintailTeam/fischl-rs", branch = "main" }
+fischl = { git = "https://github.com/TwintailTeam/fischl-rs", branch = "master" }
 ```
 
 ## Usage
@@ -51,3 +58,7 @@ shortcuts.push(Shortcut { app_id: shortcut_id(&exe, &app_name), app_name, exe, .
 vdf.set_shortcuts(&shortcuts);
 parser.write(&vdf).await?;
 ```
+
+## Contributing
+
+Feel free to open issues and pull requests for fixes and related issues, they will be addressed in order of priority that maintainers choose!
