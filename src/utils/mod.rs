@@ -121,6 +121,19 @@ pub async fn prune_unlisted(root: &Path, keep: &HashSet<String>) -> Result<Vec<S
     Ok(removed)
 }
 
+pub async fn read_zstd(path: impl AsRef<Path>, max_size: u64) -> Result<Vec<u8>> {
+    let path = path.as_ref().to_path_buf();
+    tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut std::io::Read::take(ttarchive::codecs::zstd::Reader::new(std::io::BufReader::new(std::fs::File::open(&path)?), 0).limit_window(128 * 1024 * 1024), max_size.saturating_add(1)), &mut bytes)?;
+        if bytes.len() as u64 > max_size {
+            return Err(format!("{} decompresses to more than {max_size} bytes", path.display()).into());
+        }
+        Ok(bytes)
+    })
+    .await?
+}
+
 pub(crate) fn url_file_name(url: &str) -> &str { url.split('?').next().unwrap_or_default().rsplit(['/', '\\']).next().unwrap_or_default() }
 
 pub(crate) fn strip_volume(name: &str) -> &str {
@@ -140,27 +153,13 @@ pub async fn extract_archive(archive: PathBuf, dest: PathBuf, strip_root: bool, 
         if let Some(cancel) = cancel {
             extractor = extractor.with_cancel(cancel);
         }
+        let volumes: Vec<String> = extractor.volumes()?.iter().filter_map(|volume| volume.file_name()?.to_str().map(str::to_owned)).collect();
         let progress = Arc::new(progress);
         let reporter = progress.clone();
         let summary = extractor.on_progress(move |update: &ProgressUpdate<'_>| reporter(update.processed_bytes, update.total_bytes)).extract_to(&dest)?;
         progress(summary.bytes, summary.bytes);
 
-        let name = archive.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-        let base = strip_volume(name);
-        let zip_stem = base.strip_suffix(".zip");
-        let parent = archive.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-        let mut volumes = vec![name.to_owned(), base.to_owned()];
-        for entry in std::fs::read_dir(parent)?.flatten() {
-            let file_name = entry.file_name();
-            let Some(file_name) = file_name.to_str() else { continue };
-            let numbered = file_name.strip_prefix(base).and_then(|rest| rest.strip_prefix('.'));
-            let zip_split = zip_stem.and_then(|stem| file_name.strip_prefix(stem)).and_then(|rest| rest.strip_prefix(".z"));
-            if [numbered, zip_split].into_iter().flatten().any(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())) {
-                volumes.push(file_name.to_owned());
-            }
-        }
-        volumes.retain(|volume| !volume.is_empty());
-        Ok((parent.to_path_buf(), volumes))
+        Ok((archive.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new(".")).to_path_buf(), volumes))
     })
     .await??;
     let parent = std::path::absolute(&parent)?;

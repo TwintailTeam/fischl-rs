@@ -24,7 +24,7 @@ pub struct Sophon {
 async fn decode<M: Message + Default + Send + 'static>(ctx: &JobContext, url: &str) -> Result<M> {
     let bytes = fetch_bytes(&ctx.client, url, Some(&ctx.options.cancel_token)).await?;
     tokio::task::spawn_blocking(move || -> Result<M> {
-        let raw = ttarchive::codecs::zstd::decompress(&bytes, 0).map_err(|error| format!("sophon manifest: {error}"))?;
+        let raw = ttarchive::codecs::zstd::decompress_within(&bytes, 0, 128 * 1024 * 1024).map_err(|error| format!("sophon manifest: {error}"))?;
         M::decode(raw.as_slice()).map_err(|error| format!("sophon manifest: {error}").into())
     })
     .await?
@@ -148,7 +148,7 @@ impl Sophon {
                                         let written = tokio::task::spawn_blocking(move || -> std::io::Result<u64> {
                                             let mut out = std::fs::OpenOptions::new().write(true).open(&target)?;
                                             out.seek(SeekFrom::Start(offset))?;
-                                            std::io::copy(&mut ttarchive::codecs::zstd::Reader::new(std::io::BufReader::new(std::fs::File::open(&blob)?), chunk.chunk_decompressed_size).limit_window(128 * 1024 * 1024), &mut out)?;
+                                            ttarchive::codecs::zstd::decompress_to_within(std::io::BufReader::new(std::fs::File::open(&blob)?), &mut out, 128 * 1024 * 1024)?;
                                             Ok(out.stream_position()? - offset)
                                         })
                                         .await??;

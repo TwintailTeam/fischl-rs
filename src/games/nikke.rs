@@ -7,11 +7,10 @@ use crate::utils::nikke_proto::{Chunk, EncryptInfo, File, Manifest, Repository};
 use crate::utils::{join_url, safe_relative_path, tea_decrypt};
 use prost::Message;
 use std::collections::{HashMap, HashSet};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-use ttarchive::codecs::lzma::lzma2::{Lzma2Decoder, dictionary_size};
 use ttarchive::crypto::sevenz_aes::cbc_decrypt_pkcs7;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,7 +105,7 @@ impl Nikke {
         tokio::task::spawn_blocking(move || -> Result<_> {
             let body = tea_decrypt(&blob, b"3.14159265358979")?;
             let manifest = Manifest::decode(body.as_slice()).map_err(|error| format!("nikke manifest: {error}"))?;
-            let raw = ttarchive::codecs::zstd::decompress(manifest.body(), manifest.header.map_or(0, |header| header.body_size()) as usize)?;
+            let raw = ttarchive::codecs::zstd::decompress_within(manifest.body(), manifest.header.map_or(0, |header| header.body_size()) as usize, 128 * 1024 * 1024)?;
             let repository = Repository::decode(raw.as_slice()).map_err(|error| format!("nikke repository: {error}"))?;
             let paths = EncryptInfo::decode(cbc_decrypt_pkcs7(repository.encrypt_info(), &key, [0; 16])?.as_slice()).map_err(|error| format!("nikke encrypt_info: {error}"))?.paths;
             if paths.len() != repository.files.len() {
@@ -224,18 +223,15 @@ impl Nikke {
                                         let blob = ctx.chunks().join(&name);
                                         let written = tokio::task::spawn_blocking(move || -> Result<u64> {
                                             let data = std::fs::read(&blob)?;
-                                            let mut plain = Vec::with_capacity(chunk.size() as usize);
-                                            match chunk.compress_method_id() {
-                                                0 => plain = data,
+                                            let plain = match chunk.compress_method_id() {
+                                                0 => data,
                                                 1 => {
                                                     let (prop, stream) = data.split_first().ok_or("empty lzma2 chunk")?;
-                                                    Lzma2Decoder::new(stream, dictionary_size(*prop)?).read_to_end(&mut plain)?;
+                                                    ttarchive::codecs::lzma::lzma2::decompress(stream, *prop, chunk.size() as usize)?
                                                 }
-                                                3 => {
-                                                    ttarchive::codecs::zstd::Reader::new(data.as_slice(), u64::from(chunk.size())).limit_window(128 * 1024 * 1024).read_to_end(&mut plain)?;
-                                                }
+                                                3 => ttarchive::codecs::zstd::decompress_within(&data, chunk.size() as usize, 128 * 1024 * 1024)?,
                                                 method => return Err(format!("unsupported compress method {method}").into()),
-                                            }
+                                            };
                                             if plain.len() != chunk.size() as usize {
                                                 return Err(format!("chunk decoded to {} bytes instead of {}", plain.len(), chunk.size()).into());
                                             }
