@@ -66,7 +66,7 @@ pub struct Kuro {
     pub resources_url: String,
 }
 
-async fn pending(ctx: &JobContext, specs: Vec<FetchSpec>) -> Vec<FetchSpec> {
+pub(crate) async fn pending(ctx: &JobContext, specs: Vec<FetchSpec>) -> Vec<FetchSpec> {
     let pending: Arc<Mutex<Vec<FetchSpec>>> = Arc::default();
     let job = (ctx.clone(), pending.clone());
     ctx.pool(ctx.parallelism.files)
