@@ -5,6 +5,7 @@ use crate::utils::downloader::fetch_bytes;
 use crate::utils::error::Result;
 use crate::utils::{encode_path, join_url, safe_relative_path};
 use serde::Deserialize;
+use std::collections::HashSet;
 use std::path::Path;
 
 #[derive(Deserialize)]
@@ -26,7 +27,7 @@ pub struct Yostar {
 }
 
 impl Yostar {
-    async fn specs(&self, ctx: &JobContext, root: &Path) -> Result<Vec<FetchSpec>> {
+    async fn specs(&self, ctx: &JobContext, root: &Path) -> Result<(HashSet<String>, Vec<FetchSpec>)> {
         if self.manifest_url.is_empty() || self.base_url.is_empty() {
             return Err("yostar manifest_url or base_url is empty".into());
         }
@@ -38,9 +39,13 @@ impl Yostar {
             let size = resource.size.trim().parse().ok();
             specs.push(FetchSpec { url: join_url(&self.base_url, &encode_path(&key)), dest: root.join(&key), key, size, checksum: Some(Checksum::Crc64(crc)), install_credit: size.unwrap_or(0), ranges: Vec::new() });
         }
+        let keep = specs.iter().map(|spec| spec.key.clone()).collect();
+        if let Some(only) = &ctx.options.only_files {
+            specs.retain(|spec| only.contains(&spec.key));
+        }
         let total = specs.iter().filter_map(|spec| spec.size).sum();
         ctx.progress.set_totals(total, total);
-        Ok(specs)
+        Ok((keep, specs))
     }
 }
 
@@ -48,7 +53,7 @@ impl GameModule for Yostar {
     async fn download(&self, ctx: &JobContext) -> Result<()> {
         ctx.prepare_dirs().await?;
         let staging = ctx.staging();
-        let specs = self.specs(ctx, &staging).await?;
+        let (_, specs) = self.specs(ctx, &staging).await?;
         tokio::fs::create_dir_all(&staging).await?;
         ctx.fetch_all(specs).await?;
         ctx.move_staging().await?;
@@ -57,8 +62,7 @@ impl GameModule for Yostar {
 
     async fn repair(&self, ctx: &JobContext) -> Result<()> {
         ctx.prepare_dirs().await?;
-        let specs = self.specs(ctx, &ctx.options.game_path).await?;
-        let keep = specs.iter().map(|spec| spec.key.clone()).collect();
+        let (keep, specs) = self.specs(ctx, &ctx.options.game_path).await?;
         ctx.fetch_all(specs).await?;
         ctx.finish_repair(keep).await
     }

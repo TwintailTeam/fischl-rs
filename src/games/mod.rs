@@ -1,6 +1,7 @@
+pub mod elementa;
 pub mod gryphline;
 pub mod kuro;
-pub mod nikke;
+pub mod rail;
 pub mod sophon;
 pub mod yostar;
 pub mod zipped;
@@ -8,7 +9,7 @@ pub mod zipped;
 use crate::engine::{CancelPolicy, JobContext, Parallelism, ParallelismOptions, Phase, Progress, ProgressCallback, ProgressTracker, VerifyMode};
 use crate::utils::downloader::AsyncDownloader;
 use crate::utils::error::{FischlError, Result};
-use reqwest::header::HeaderMap;
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::future::Future;
@@ -34,6 +35,8 @@ pub struct FailedChunk {
 
 pub trait GameModule: Send + Sync {
     const HTTP1_ONLY: bool = false;
+
+    const HEADERS: &'static [(&'static str, &'static str)] = &[];
 
     fn download(&self, ctx: &JobContext) -> impl Future<Output = Result<()>> + Send;
 
@@ -98,7 +101,9 @@ impl GameDownloader {
         if self.options.cancel_token.load(Ordering::SeqCst) {
             return Err(FischlError::Cancelled);
         }
-        let ctx = JobContext { options: Arc::new(self.options.clone()), operation, client: Arc::new(AsyncDownloader::setup_client(G::HTTP1_ONLY, self.options.headers.clone()).await), progress: Arc::new(ProgressTracker { callback: self.callback.clone(), ..Default::default() }), parallelism: self.options.parallelism.unwrap_or(G::PARALLELISM), cancel_policy: G::cancel_policy(operation), locks: Arc::default(), verified: self.options.verified_files.clone().unwrap_or_default(), failures: Arc::default() };
+        let mut headers: HeaderMap = G::HEADERS.iter().map(|&(name, value)| (HeaderName::from_static(name), HeaderValue::from_static(value))).collect();
+        headers.extend(self.options.headers.clone());
+        let ctx = JobContext { options: Arc::new(self.options.clone()), operation, client: Arc::new(AsyncDownloader::setup_client(G::HTTP1_ONLY, headers).await), progress: Arc::new(ProgressTracker { callback: self.callback.clone(), ..Default::default() }), parallelism: self.options.parallelism.unwrap_or(G::PARALLELISM), cancel_policy: G::cancel_policy(operation), locks: Arc::default(), verified: self.options.verified_files.clone().unwrap_or_default(), failures: Arc::default() };
 
         let (tracker, interval) = (ctx.progress.clone(), self.options.progress_interval.max(Duration::from_millis(1)));
         let monitor = tokio::spawn(async move {

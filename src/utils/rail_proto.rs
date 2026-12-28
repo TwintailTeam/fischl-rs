@@ -45,6 +45,48 @@ pub struct PackParameters {
     #[prost(uint32, optional, tag = "4")]
     pub chunking_method_id: ::core::option::Option<u32>,
 }
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct BundleChunk {
+    #[prost(uint32, optional, tag = "1")]
+    pub size: ::core::option::Option<u32>,
+    #[prost(uint32, optional, tag = "2")]
+    pub compressed_size: ::core::option::Option<u32>,
+    #[prost(uint64, optional, tag = "3")]
+    pub hash: ::core::option::Option<u64>,
+    #[prost(uint32, optional, tag = "4")]
+    pub compress_method_id: ::core::option::Option<u32>,
+    #[prost(uint64, optional, tag = "5")]
+    pub compressed_hash: ::core::option::Option<u64>,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct Bundle {
+    #[prost(uint64, optional, tag = "1")]
+    pub size: ::core::option::Option<u64>,
+    #[prost(uint64, optional, tag = "2")]
+    pub compressed_size: ::core::option::Option<u64>,
+    #[prost(uint64, optional, tag = "3")]
+    pub hash: ::core::option::Option<u64>,
+    #[prost(message, repeated, tag = "4")]
+    pub chunks: ::prost::alloc::vec::Vec<BundleChunk>,
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct ChunkRef {
+    #[prost(uint32, optional, tag = "1")]
+    pub size: ::core::option::Option<u32>,
+    #[prost(uint64, optional, tag = "3")]
+    pub hash: ::core::option::Option<u64>,
+}
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct CdcFile {
+    #[prost(uint64, optional, tag = "1")]
+    pub size: ::core::option::Option<u64>,
+    #[prost(bytes = "vec", optional, tag = "2")]
+    pub md5: ::core::option::Option<::prost::alloc::vec::Vec<u8>>,
+    #[prost(uint32, optional, tag = "3")]
+    pub attribute: ::core::option::Option<u32>,
+    #[prost(message, repeated, tag = "5")]
+    pub chunks: ::prost::alloc::vec::Vec<ChunkRef>,
+}
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct Repository {
     #[prost(uint64, optional, tag = "1")]
@@ -73,6 +115,10 @@ pub struct Repository {
     pub encrypt_info: ::core::option::Option<::prost::alloc::vec::Vec<u8>>,
     #[prost(message, repeated, tag = "13")]
     pub files: ::prost::alloc::vec::Vec<File>,
+    #[prost(message, repeated, tag = "14")]
+    pub bundles: ::prost::alloc::vec::Vec<Bundle>,
+    #[prost(message, repeated, tag = "15")]
+    pub cdc_files: ::prost::alloc::vec::Vec<CdcFile>,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct Header {

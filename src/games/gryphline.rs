@@ -155,9 +155,12 @@ impl GameModule for Gryphline {
             specs.push(FetchSpec { url: join_url(&self.files_url, &encode_path(&key)), dest: game.join(&key), key, size: Some(file.size), checksum: Some(Checksum::parse(&file.md5)?), install_credit: file.size, ranges: Vec::new() });
         }
         ctx.prepare_dirs().await?;
+        let keep: Vec<String> = specs.iter().map(|spec| spec.key.clone()).collect();
+        if let Some(only) = &ctx.options.only_files {
+            specs.retain(|spec| only.contains(&spec.key));
+        }
         let total = specs.iter().map(|spec| spec.install_credit).sum();
         ctx.progress.set_totals(total, total);
-        let keep: Vec<String> = specs.iter().map(|spec| spec.key.clone()).collect();
         ctx.fetch_all(specs).await?;
         if let Some(keep_files) = &ctx.options.keep_files {
             keep_files.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(keep);

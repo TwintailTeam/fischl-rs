@@ -62,6 +62,7 @@ struct KuroEntry {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Kuro {
     pub manifest_url: String,
+    pub manifest_md5: String,
     pub base_url: String,
     pub resources_url: String,
 }
@@ -102,7 +103,11 @@ impl Kuro {
         if self.manifest_url.is_empty() || self.base_url.is_empty() {
             return Err("kuro manifest_url or base_url is empty".into());
         }
-        let mut index: KuroIndex = serde_json::from_slice(&fetch_bytes(&ctx.client, &self.manifest_url, Some(&ctx.options.cancel_token)).await?)?;
+        let bytes = fetch_bytes(&ctx.client, &self.manifest_url, Some(&ctx.options.cancel_token)).await?;
+        if !self.manifest_md5.trim().is_empty() && Checksum::parse(&self.manifest_md5)? != Checksum::Md5(ttarchive::crypto::md5::digest(&bytes)) {
+            return Err(format!("kuro index {} does not match md5 {}", self.manifest_url, self.manifest_md5.trim()).into());
+        }
+        let mut index: KuroIndex = serde_json::from_slice(&bytes)?;
         for resource in &mut index.resource {
             resource.dest = safe_relative_path(&resource.dest)?;
         }
@@ -155,7 +160,10 @@ impl Kuro {
 impl GameModule for Kuro {
     async fn download(&self, ctx: &JobContext) -> Result<()> {
         ctx.prepare_dirs().await?;
-        let index = self.index(ctx).await?;
+        let mut index = self.index(ctx).await?;
+        if let Some(only) = &ctx.options.only_files {
+            index.resource.retain(|resource| only.contains(&resource.dest));
+        }
         let specs = self.specs(ctx, &index.resource)?;
         let total = index.resource.iter().map(|resource| resource.size).sum();
         ctx.progress.set_totals(total, total);
@@ -174,26 +182,26 @@ impl GameModule for Kuro {
         let is_raw = |dest: &str| ![".krzip", ".krdiff", ".krpdiff"].iter().any(|ext| dest.ends_with(ext));
         let unpacked = |info: &KuroPatch| info.entries.iter().map(|entry| entry.size).sum::<u64>();
         let in_place = async |entries: &[KuroEntry]| -> Result<bool> {
-            'entries: for entry in entries {
-                for path in [staging.join(&entry.dest), game.join(&entry.dest)] {
-                    if tokio::fs::metadata(&path).await.is_ok_and(|metadata| metadata.is_file() && metadata.len() == entry.size)
-                        && match entry.md5.as_deref().map(Checksum::parse) {
-                            None => true,
-                            Some(Ok(md5)) => ctx.verify(md5, &path).await?,
-                            Some(Err(_)) => false,
-                        }
-                    {
-                        continue 'entries;
-                    }
+            for entry in entries {
+                let staged = staging.join(&entry.dest);
+                let path = if tokio::fs::try_exists(&staged).await.unwrap_or(false) { staged } else { game.join(&entry.dest) };
+                let valid = tokio::fs::metadata(&path).await.is_ok_and(|metadata| metadata.is_file() && metadata.len() == entry.size)
+                    && match entry.md5.as_deref().map(Checksum::parse) {
+                        None => true,
+                        Some(Ok(md5)) => ctx.verify(md5, &path).await?,
+                        Some(Err(_)) => false,
+                    };
+                if !valid {
+                    return Ok(false);
                 }
-                return Ok(false);
             }
             Ok(true)
         };
+        let available = async |dest: &str| if preloaded { tokio::fs::try_exists(chunks.join(dest)).await.unwrap_or(false) } else { ctx.verified.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).contains(dest) };
 
-        let zips = index.zip_infos.unwrap_or_default();
+        let mut zips = index.zip_infos.unwrap_or_default();
         let groups = index.group_infos.into_iter().flatten().map(|group| KuroPatch { dest: group.dest, entries: group.dst_files });
-        let diffs: Vec<KuroPatch> = index.patch_infos.into_iter().flatten().chain(groups).collect();
+        let mut diffs: Vec<KuroPatch> = index.patch_infos.into_iter().flatten().chain(groups).collect();
         let download_total = index.resource.iter().map(|resource| resource.size).sum();
         let raw_total: u64 = index.resource.iter().filter(|resource| is_raw(&resource.dest)).map(|resource| resource.size).sum();
         let unpacked_total: u64 = zips.iter().chain(&diffs).map(unpacked).sum();
@@ -202,7 +210,27 @@ impl GameModule for Kuro {
         if preloaded {
             ctx.progress.credit_download(download_total);
         } else {
-            ctx.fetch_all(pending(ctx, self.specs(ctx, &index.resource)?).await).await?;
+            let mut specs = self.specs(ctx, &index.resource)?;
+            {
+                let _verifying = ctx.progress.enter(Phase::Verifying);
+                for infos in [&mut zips, &mut diffs] {
+                    let mut kept = Vec::new();
+                    for info in std::mem::take(infos) {
+                        ctx.check_cancelled()?;
+                        if !info.entries.is_empty() && info.entries.iter().all(|entry| entry.md5.is_some()) && in_place(&info.entries).await? {
+                            ctx.progress.credit_install(unpacked(&info));
+                            ctx.progress.credit_download(specs.extract_if(.., |spec| spec.key == info.dest).filter_map(|spec| spec.size).sum());
+                        } else {
+                            if !tokio::fs::try_exists(chunks.join(&info.dest)).await.unwrap_or(false) {
+                                ctx.verified.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&info.dest);
+                            }
+                            kept.push(info);
+                        }
+                    }
+                    *infos = kept;
+                }
+            }
+            ctx.fetch_all(pending(ctx, specs).await).await?;
         }
 
         {
@@ -210,11 +238,11 @@ impl GameModule for Kuro {
             for zip in &zips {
                 ctx.check_cancelled()?;
                 let archive = chunks.join(&zip.dest);
-                if !tokio::fs::try_exists(&archive).await.unwrap_or(false) {
-                    if preloaded && in_place(&zip.entries).await? {
+                if !available(&zip.dest).await {
+                    if in_place(&zip.entries).await? {
                         ctx.progress.credit_install(unpacked(zip));
-                    } else if preloaded {
-                        ctx.fail(&zip.dest, &zip.dest, "preloaded archive is missing and its files are not in place");
+                    } else {
+                        ctx.fail(&zip.dest, &zip.dest, "archive is missing and its files are not in place");
                     }
                     continue;
                 }
@@ -241,11 +269,11 @@ impl GameModule for Kuro {
             for diff in &diffs {
                 ctx.check_cancelled()?;
                 let path = chunks.join(&diff.dest);
-                if preloaded && !tokio::fs::try_exists(&path).await.unwrap_or(false) {
+                if !available(&diff.dest).await {
                     if in_place(&diff.entries).await? {
                         ctx.progress.credit_install(unpacked(diff));
                     } else {
-                        ctx.fail(&diff.dest, &diff.dest, "preloaded diff is missing and its files are not in place");
+                        ctx.fail(&diff.dest, &diff.dest, "diff is missing and its files are not in place");
                     }
                     continue;
                 }
@@ -296,9 +324,12 @@ impl GameModule for Kuro {
 
     async fn repair(&self, ctx: &JobContext) -> Result<()> {
         ctx.prepare_dirs().await?;
-        let index = self.index(ctx).await?;
+        let mut index = self.index(ctx).await?;
+        let keep = index.resource.iter().map(|resource| resource.dest.clone()).collect();
+        if let Some(only) = &ctx.options.only_files {
+            index.resource.retain(|resource| only.contains(&resource.dest));
+        }
         let specs = self.specs(ctx, &index.resource)?;
-        let keep = specs.iter().map(|spec| spec.key.clone()).collect();
         let total = index.resource.iter().map(|resource| resource.size).sum();
         ctx.progress.set_totals(total, total);
         ctx.fetch_all(specs).await?;

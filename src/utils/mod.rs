@@ -4,7 +4,7 @@ pub(crate) mod error;
 pub mod files;
 pub mod github;
 #[allow(clippy::enum_variant_names)]
-pub(crate) mod nikke_proto;
+pub(crate) mod rail_proto;
 pub(crate) mod sophon_proto;
 pub mod vdf_parser;
 
@@ -97,7 +97,7 @@ pub fn parse_url(url: String) -> std::result::Result<reqwest::Url, String> { req
 pub(crate) const OPERATION_DIRS: [&str; 3] = [".downloading/", ".patching/", ".repairing/"];
 
 pub async fn prune_unlisted(root: &Path, keep: &HashSet<String>) -> Result<Vec<String>> {
-    let protected: Vec<&str> = OPERATION_DIRS.into_iter().chain(keep.iter().map(String::as_str).filter(|key| safe_relative_path(key).is_ok_and(|clean| clean == *key))).collect();
+    let protected: Vec<&str> = OPERATION_DIRS.into_iter().chain(keep.iter().map(String::as_str).filter(|key| safe_relative_path(key).is_ok_and(|clean| clean == key.strip_suffix('/').unwrap_or(key)))).collect();
     let manager = FileManager::new(root, &protected, true, true, true)?;
     let (mut stack, mut removed) = (vec![root.to_path_buf()], Vec::new());
     while let Some(dir) = stack.pop() {

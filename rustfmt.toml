@@ -8,4 +8,4 @@ use_field_init_shorthand = true
 condense_wildcard_suffixes = true
 empty_item_single_line = true
 style_edition = "2024"
-ignore = ["src/utils/sophon_proto.rs", "src/utils/nikke_proto.rs"]
+ignore = ["src/utils/sophon_proto.rs", "src/utils/rail_proto.rs"]
