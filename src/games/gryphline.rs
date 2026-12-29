@@ -4,9 +4,10 @@ use crate::utils::checksum::Checksum;
 use crate::utils::downloader::fetch_bytes;
 use crate::utils::error::{FischlError, Result};
 use crate::utils::files::FileManager;
-use crate::utils::{decrypt_game_files, encode_path, join_url, safe_relative_path};
+use crate::utils::{decrypt_game_files, encode_path, extract_archive, join_url, safe_relative_path};
 use hdiffpatch_rs::patchers::{HDiff, PatchOptions};
 use serde::Deserialize;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[derive(Deserialize)]
 struct BeyondPatchIndex {
@@ -36,7 +37,7 @@ struct GameFile {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gryphline {
-    pub archives: Vec<(String, String)>,
+    pub archives: Vec<(String, String, u64)>,
     pub password: Option<String>,
     pub files_url: String,
 }
@@ -44,7 +45,7 @@ pub struct Gryphline {
 impl GameModule for Gryphline {
     const HTTP1_ONLY: bool = true;
 
-    async fn download(&self, ctx: &JobContext) -> Result<()> { zipped::download(ctx, &self.archives, &self.password).await }
+    async fn download(&self, ctx: &JobContext) -> Result<()> { zipped::Zipped { archives: self.archives.clone(), password: self.password.clone() }.download(ctx).await }
 
     async fn patch(&self, ctx: &JobContext) -> Result<()> {
         ctx.prepare_dirs().await?;
@@ -67,7 +68,16 @@ impl GameModule for Gryphline {
         } else if !zipped::fetch_all(ctx, &specs).await? {
             return Ok(());
         }
-        zipped::extract_all(ctx, &specs, &self.password).await?;
+        let Some(first) = specs.iter().min_by_key(|spec| &spec.key) else { return Err("archive list is empty".into()) };
+        {
+            let _installing = ctx.progress.enter(Phase::Installing);
+            let (progress, seen, total) = (ctx.progress.clone(), AtomicU64::new(0), AtomicU64::new(0));
+            extract_archive(first.dest.clone(), staging.clone(), false, self.password.clone(), ctx.immediate_cancel(), move |done, size| {
+                progress.add_to_totals(0, size.saturating_sub(total.fetch_max(size, Ordering::SeqCst)));
+                progress.credit_install(done.saturating_sub(seen.fetch_max(done, Ordering::SeqCst)));
+            })
+            .await?;
+        }
 
         let manifest = tokio::fs::read(staging.join("patch.json")).await.map_err(|error| format!("patch.json: {error}"))?;
         let index: BeyondPatchIndex = serde_json::from_slice(&manifest)?;

@@ -15,25 +15,6 @@ struct Envelope {
 }
 
 #[derive(Deserialize)]
-struct FullPackage {
-    version: String,
-    full_package: PackageChunks,
-}
-
-#[derive(Deserialize)]
-struct PackageChunks {
-    chunks: Vec<PackageChunk>,
-}
-
-#[derive(Deserialize)]
-struct PackageChunk {
-    index: u64,
-    size: u64,
-    full_md5: Option<String>,
-    url: String,
-}
-
-#[derive(Deserialize)]
 struct FileList {
     files: Vec<ListedFile>,
 }
@@ -48,8 +29,8 @@ struct ListedFile {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Elementa {
+    pub archives: Vec<(String, String, u64)>,
     pub cdn_root: String,
-    pub package_manifest: (String, String),
     pub files_manifest: (String, String),
 }
 
@@ -89,29 +70,7 @@ impl GameModule for Elementa {
 
     const HEADERS: &'static [(&'static str, &'static str)] = &[("user-agent", "Mozilla/5.0"), ("sdk-appid", "silver"), ("sdk-platform", "windows_oversea_release"), ("sdk-channelname", ""), ("sdk-udid", "00000000000000000000000000000000"), ("sdk-gameversion", "1.0.0")];
 
-    async fn download(&self, ctx: &JobContext) -> Result<()> {
-        ctx.prepare_dirs().await?;
-        let mut package: FullPackage = self.manifest(ctx, &self.package_manifest).await?;
-        if package.full_package.chunks.is_empty() {
-            return Err("elementa full package has no chunks".into());
-        }
-        package.full_package.chunks.sort_by_key(|chunk| chunk.index);
-        let stem = safe_relative_path(&format!("full_package_{}.zip", package.version))?;
-        let mut specs = Vec::with_capacity(package.full_package.chunks.len());
-        for (position, chunk) in package.full_package.chunks.into_iter().enumerate() {
-            let key = format!("{stem}.{:03}", position + 1);
-            let checksum = chunk.full_md5.as_deref().filter(|md5| !md5.trim().is_empty()).map(Checksum::parse).transpose()?;
-            specs.push(FetchSpec { url: join_url(&self.cdn_root, &chunk.url), dest: ctx.chunks().join(&key), key, size: Some(chunk.size), checksum, install_credit: 0, ranges: Vec::new() });
-        }
-        ctx.progress.set_totals(specs.iter().filter_map(|spec| spec.size).sum(), 0);
-        ctx.fetch_all(specs.clone()).await?;
-        if !specs.iter().all(|spec| ctx.verified.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).contains(&spec.key)) {
-            return Ok(());
-        }
-        zipped::extract_all(ctx, &specs, &None).await?;
-        ctx.move_staging().await?;
-        ctx.cleanup_dirs().await
-    }
+    async fn download(&self, ctx: &JobContext) -> Result<()> { zipped::Zipped { archives: self.archives.clone(), password: None }.download(ctx).await }
 
     async fn repair(&self, ctx: &JobContext) -> Result<()> {
         ctx.prepare_dirs().await?;
