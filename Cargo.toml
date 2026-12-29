@@ -29,11 +29,14 @@ liblzma = {version = "0.4.6", features = ["static"], optional = true}
 zstd = {version = "0.13.3", optional = true}
 zesven = {git = "https://github.com/TukanDev/zesven.git", branch = "main", features = ["zstd", "lz4", "brotli"], optional = true}
 crossbeam-deque = {version = "0.8.6", optional = true}
+aes = {version = "0.8.4", optional = true}
+base64 = {version = "0.22.1", optional = true}
+cbc = {version = "0.1.2", features = ["alloc"], optional = true}
 hdiffpatch-rs = { git = "https://github.com/TwintailTeam/hdiffpatch-rs.git", branch = "master" }
 crc64fast = "1.1.0"
 
 [features]
 compat = ["dep:sha2"]
-download = ["dep:zip", "dep:tar", "dep:flate2", "dep:liblzma", "dep:zstd", "dep:zesven", "dep:md-5", "dep:prost", "dep:crossbeam-deque"]
+download = ["dep:zip", "dep:tar", "dep:flate2", "dep:liblzma", "dep:zstd", "dep:zesven", "dep:md-5", "dep:prost", "dep:crossbeam-deque", "dep:aes", "dep:base64", "dep:cbc"]
 
 default = ["download"]
