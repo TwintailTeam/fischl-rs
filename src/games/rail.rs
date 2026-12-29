@@ -77,7 +77,7 @@ async fn assemble(ctx: &JobContext, root: &Path, mut files: Vec<Entry>, mut blob
                     ctx.verified.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(file.name);
                     return;
                 }
-                match file.pieces.iter().find(|piece| ![0, 1, 3].contains(&piece.method)) {
+                match file.pieces.iter().find(|piece| piece.method > 3) {
                     Some(piece) => ctx.fail(&file.name, &piece.blob, format!("unsupported compress method {}", piece.method)),
                     None => pending.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).push(file),
                 }
@@ -192,6 +192,7 @@ async fn assemble(ctx: &JobContext, root: &Path, mut files: Vec<Entry>, mut blob
                                                 let (prop, stream) = data.split_first().ok_or("empty lzma2 chunk")?;
                                                 ttarchive::codecs::lzma::lzma2::decompress(stream, *prop, piece.size as usize)?
                                             }
+                                            2 => ttarchive::codecs::lz4::decompress_block(&data, piece.size as usize)?,
                                             3 => ttarchive::codecs::zstd::decompress_within(&data, piece.size as usize, 128 * 1024 * 1024)?,
                                             method => return Err(format!("unsupported compress method {method}").into()),
                                         };
